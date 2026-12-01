@@ -1,33 +1,14 @@
+
+<div align="center">
+    <b>THE KANGAS PROJECT IS DEPRECATED: PLEASE SEE</b> <a href="https://www.comet.com/docs/v2/guides/comet-ui/experiment-management/visualizations/comet-panels/#datagridviewer">DATAGRID VIEWER</a>
+</div>
+<br> <br> <br> <br> <br> <br> <br> <br>
+
 <div align="center">
 <img src="https://raw.githubusercontent.com/comet-ml/kangas/main/imgs/kangas-datagrid.png"><br>
 </div>
 
 -----------------
-
-<p align="center">
-    <a href="https://badge.fury.io/py/kangas">
-        <img src="https://badge.fury.io/py/kangas.png" alt="PyPI version" height="18">
-    </a>
-    <a rel="nofollow" href="https://opensource.org/licenses/Apache-2.0">
-        <img alt="GitHub" src="https://img.shields.io/badge/License-Apache%202.0-blue.svg">
-    </a>
-    <a rel="nofollow" href="https://colab.research.google.com/github/comet-ml/kangas/blob/main/notebooks/DataGrid-Getting%20Started.ipynb">
-        <img src="https://colab.research.google.com/assets/colab-badge.svg">
-    </a>
-    <a href="https://kangas.comet.com?datagrid=/data/coco-500.datagrid" rel="nofollow">
-        <img src="https://img.shields.io/badge/Kangas-Live%20Demo-blue.svg" alt="Kangas Live Demo">
-    </a>
-    <a href="https://github.com/comet-ml/kangas/wiki" rel="nofollow">
-        <img src="https://img.shields.io/badge/Kangas-Docs-blue.svg" alt="Kangas Documentation">
-    </a>
-    <a rel="nofollow" href="https://pepy.tech/project/kangas">
-        <img style="max-width: 100%;" data-canonical-src="https://pepy.tech/badge/kangas" alt="Downloads"  src="https://camo.githubusercontent.com/708e470ec83922035f2189544eb968c8c5bba5c8623b0ebb9cb88c5c370766c4/68747470733a2f2f706570792e746563682f62616467652f6b616e676173">
-    </a>
-    <a rel="nofollow" href="https://doi.org/10.5281/zenodo.7410884">
-        <img src="https://zenodo.org/badge/DOI/10.5281/zenodo.7410884.svg" alt="DOI">
-    </a>
-</p>
-
 # Kangas: Explore Multimedia Datasets at Scale :kangaroo:
 
 Kangas is a tool for exploring, analyzing, and visualizing large-scale multimedia data. It provides a straightforward Python API
