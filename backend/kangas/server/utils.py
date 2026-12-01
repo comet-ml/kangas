@@ -11,6 +11,7 @@
 #    All rights reserved                             #
 ######################################################
 
+import ast
 import base64
 import inspect
 import io
@@ -76,47 +77,100 @@ def safe_builtin_funcs():
     }
 
 
+# Attribute names that allow walking from an ordinary object to
+# frames, code objects, or module globals without using a
+# "_"-prefixed name. str.format/format_map can also traverse
+# attributes (and dunders) from inside a format string.
+_UNSAFE_ATTRIBUTES = {
+    "ag_code",
+    "ag_frame",
+    "co_code",
+    "cr_code",
+    "cr_frame",
+    "f_back",
+    "f_builtins",
+    "f_code",
+    "f_globals",
+    "f_locals",
+    "format",
+    "format_map",
+    "func_globals",
+    "gi_code",
+    "gi_frame",
+    "gi_yieldfrom",
+    "mro",
+    "tb_frame",
+    "tb_next",
+}
+
+
+def validate_expression(tree):
+    """
+    Reject expressions that could escape the restricted
+    environment. Replacing __builtins__ alone is not a sandbox:
+    `().__class__.__base__.__subclasses__()` reaches the real
+    builtins through attribute access, without any name lookup.
+    So we forbid any "_"-prefixed attribute or name, and known
+    frame/globals attributes.
+    """
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Attribute):
+            if node.attr.startswith("_") or node.attr in _UNSAFE_ATTRIBUTES:
+                raise ValueError("access to attribute %r is not allowed" % node.attr)
+        elif isinstance(node, ast.Name):
+            if node.id.startswith("_"):
+                raise ValueError("access to name %r is not allowed" % node.id)
+    return tree
+
+
 try:
     import RestrictedPython
     import RestrictedPython.Eval
     import RestrictedPython.Guards
 
-    def safe_compile(source):
-        return RestrictedPython.compile_restricted_eval(source).code
-
-    def safe_builtins():
-        env = RestrictedPython.Guards.safe_builtins.copy()
-        env.update(safe_builtin_funcs())
-        return env
-
-    def safe_env(**kwargs):
-        env = {
-            "_getattr_": getattr,
-            "_getitem_": RestrictedPython.Eval.default_guarded_getitem,
-            "_getiter_": RestrictedPython.Eval.default_guarded_getiter,
-            "_iter_unpack_sequence_": RestrictedPython.Guards.guarded_iter_unpack_sequence,
-            "__name__": "restricted namespace",
-            "__builtins__": safe_builtins(),
-        }
-        env.update(kwargs)
-        return env
-
+    HAS_RESTRICTED_PYTHON = True
 except Exception:
+    HAS_RESTRICTED_PYTHON = False
 
-    def safe_compile(source):
-        return compile(source, "<string>", "eval")
 
-    def safe_env(**kwargs):
-        env = {
-            "__builtins__": safe_builtins(),
-        }
-        env.update(kwargs)
-        return env
+def safe_compile(source):
+    """
+    Compile an expression for eval() in safe_env(). The AST
+    validation always runs; RestrictedPython, if installed, adds
+    its own guards on top.
+    """
+    tree = validate_expression(ast.parse(source, mode="eval"))
+    if HAS_RESTRICTED_PYTHON:
+        result = RestrictedPython.compile_restricted_eval(source)
+        if result.errors:
+            raise ValueError("; ".join(result.errors))
+        return result.code
+    return compile(tree, "<string>", "eval")
 
-    def safe_builtins():
+
+def safe_builtins():
+    if HAS_RESTRICTED_PYTHON:
+        env = RestrictedPython.Guards.safe_builtins.copy()
+    else:
         env = {}
-        env.update(safe_builtin_funcs())
-        return env
+    env.update(safe_builtin_funcs())
+    return env
+
+
+def safe_env(**kwargs):
+    env = {"__builtins__": safe_builtins()}
+    if HAS_RESTRICTED_PYTHON:
+        env.update(
+            {
+                "_getattr_": RestrictedPython.Guards.safer_getattr,
+                "_getitem_": RestrictedPython.Eval.default_guarded_getitem,
+                "_getiter_": RestrictedPython.Eval.default_guarded_getiter,
+                "_iter_unpack_sequence_": RestrictedPython.Guards.guarded_iter_unpack_sequence,
+                "__name__": "restricted namespace",
+            }
+        )
+    env.update(kwargs)
+    return env
 
 
 def get_argument_bindings(function, args, kwargs):
@@ -139,17 +193,37 @@ def get_argument_bindings(function, args, kwargs):
 
 
 def parse_args_kwargs(params):
-    env = safe_env()
-    env["get_args_and_params"] = lambda *args, **kwargs: (args, kwargs)
-    code = "get_args_and_params({params})".format(params=params)
-    args, kwargs = eval(safe_compile(code), env)
-    return args, kwargs
+    """
+    Parse the text of a call's argument list (from an About page
+    `.show(...)` example) into (args, kwargs). Only literal values
+    are accepted; nothing is evaluated.
+    """
+    tree = ast.parse("f(%s)" % params, mode="eval")
+    call = tree.body
+    if not isinstance(call, ast.Call):
+        raise ValueError("not a call")
+    args = []
+    for node in call.args:
+        if isinstance(node, ast.Starred):
+            raise ValueError("*args is not allowed")
+        args.append(ast.literal_eval(node))
+    kwargs = {}
+    for keyword in call.keywords:
+        if keyword.arg is None:
+            raise ValueError("**kwargs is not allowed")
+        kwargs[keyword.arg] = ast.literal_eval(keyword.value)
+    return tuple(args), kwargs
 
 
 def create_markdown_button(url, dgid, params):
     import kangas
 
-    args, kwargs = parse_args_kwargs(params)
+    try:
+        args, kwargs = parse_args_kwargs(params)
+    except (SyntaxError, ValueError, TypeError, RecursionError, MemoryError):
+        # Not a literal-only argument list; show no button
+        return ""
+
     if (
         len(args) > 0
         and isinstance(args[0], str)
@@ -163,13 +237,14 @@ def create_markdown_button(url, dgid, params):
             kangas.DataGrid.show, [None] + list(args), kwargs
         )
 
+    if params is None:
+        return ""
+
     # Copy kwargs to params:
     if "kwargs" in params:
         params.update(params["kwargs"])
 
-    if params is None:
-        return ""
-    elif params:
+    if params:
         query_args = {
             key: value
             for key, value in params.items()
